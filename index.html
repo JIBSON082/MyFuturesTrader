@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sweep Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#14202e;--mut:#5d6b7a;--line:#d5dce4;--up:#0b7a5e;--dn:#c2412d;--ac:#2b4bff}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1722;--card:#17212f;--ink:#e6ecf2;--mut:#8c9bab;--line:#2a3646;--up:#2fc79a;--dn:#ff6b57;--ac:#7f95ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Instrument Sans',system-ui,sans-serif}
+.m,.tab,td,th.n{font-family:'JetBrains Mono',ui-monospace,monospace}
+.w{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:30px;letter-spacing:-.02em;margin:0}h2{font-size:17px;margin:0 0 8px}
+.s{color:var(--mut);margin:4px 0 16px;font-size:14px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.tab{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}
+.tab[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.g{display:grid;grid-template-columns:1.45fr 1fr;gap:14px;margin-top:14px}
+@media(max-width:840px){.g{grid-template-columns:1fr}}
+.c{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+canvas{width:100%;display:block}#ch{height:340px}#eq{height:150px}
+.tk{border-left:6px solid var(--mut)}.tk.L{border-left-color:var(--up)}.tk.S{border-left-color:var(--dn)}
+.big{font-size:24px;font-weight:700;margin:0 0 6px}
+.r{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.r b{font-family:'JetBrains Mono',monospace;font-weight:600}
+.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
+ol,ul{padding-left:20px;margin:6px 0}li{margin:7px 0}
+button.b{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:600 14px 'Instrument Sans',sans-serif;cursor:pointer}
+button.b:disabled{opacity:.5;cursor:wait}button.o{background:none;color:var(--ink);border:1px solid var(--line)}
+input[type=number]{width:110px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:14px 'JetBrains Mono',monospace}
+label{margin-right:14px;font-size:14px;white-space:nowrap}
+.sg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.sg div{background:var(--bg);border-radius:8px;padding:8px}
+.sg small{display:block;color:var(--mut);font-size:12px}.sg b{font:600 17px 'JetBrains Mono',monospace}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}td,th{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:600}td:first-child,th:first-child{text-align:left}
+.warn{background:var(--bg);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--mut)}
+</style></head><body><div class="w">
+<h1>Sweep Desk</h1>
+<p class="s">Bybit USDT perps. The 1h sets the bias, the 15m marks the liquidity, the 5m prints the limit order. Runs only when you click.</p>
+<div class="tabs" id="tabs"></div>
+<div class="g"><div>
+<div class="c"><canvas id="ch"></canvas><div id="st" class="s" style="margin:8px 0 0">Pick a pair to analyse.</div></div>
+<div class="c"><h2>Backtest, last 12 months</h2>
+<label><input type="checkbox" id="fb" checked> 1h bias filter</label><label><input type="checkbox" id="fv" checked> volume spike on sweep</label>
+<div style="margin:10px 0"><button class="b" id="b1">Backtest this pair</button> <button class="b o" id="b6">All 6 pairs</button></div>
+<div id="bt" class="s">Loads about 105,000 five-minute candles per pair, so give it a minute or two. Fees (maker 0.02%, taker 0.055%), 0.03% slippage on stops and real funding payments are included.</div>
+<canvas id="eq" hidden></canvas><div id="tb"></div></div>
+</div><div>
+<div class="c tk" id="tk"><h2>Trade setup</h2><span class="mut">Nothing yet.</span></div>
+<div class="c" id="ex" hidden></div>
+<div class="c"><label>Account (USDT) <input type="number" id="bal" value="1000" min="10"></label><div class="s" style="margin:6px 0 0">Risk per trade is fixed at 0.5%. Take profit is fixed at 3R.</div></div>
+</div></div></div>
+<script>
+const PAIRS=['NEARUSDT','SUIUSDT','AVAXUSDT','SOLUSDT','LINKUSDT','AAVEUSDT'],$=id=>document.getElementById(id),API='https://api.bybit.com/v5/market/';
+const fp=p=>p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5),tm=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+async function get(p){for(let k=0;;k++){try{const r=await fetch(API+p),j=await r.json();if(j.retCode!==0)throw new Error(j.retMsg);return j.result}catch(e){if(k>=2)throw e;await new Promise(r=>setTimeout(r,600*(k+1)))}}}
+async function klines(sym,pages,since,cb){let end=Date.now(),o=[];for(let p=0;p<pages;p++){const l=(await get(`kline?category=linear&symbol=${sym}&interval=5&limit=1000&end=${end}`)).list;if(!l.length)break;for(const k of l)o.push({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]});end=+l[l.length-1][0]-1;cb&&cb(p+1);if(since&&end<since)break}
+ o.sort((a,b)=>a.t-b.t);o=o.filter((x,i)=>!i||x.t!==o[i-1].t);if(o.length&&o[o.length-1].t+3e5>Date.now())o.pop();return o}
+async function funding(sym,since){let end=Date.now(),o=[];for(let i=0;i<14;i++){const l=(await get(`funding/history?category=linear&symbol=${sym}&limit=200&endTime=${end}`)).list;if(!l.length)break;for(const f of l)o.push([+f.fundingRateTimestamp,+f.fundingRate]);end=+l[l.length-1].fundingRateTimestamp-1;if(end<since)break}return o.sort((a,b)=>a[0]-b[0])}
+function agg(c,ms){const o=[];for(const x of c){const b=Math.floor(x.t/ms)*ms,l=o[o.length-1];if(l&&l.t===b){l.h=Math.max(l.h,x.h);l.l=Math.min(l.l,x.l);l.c=x.c;l.v+=x.v;l.n++}else o.push({t:b,o:x.o,h:x.h,l:x.l,c:x.c,v:x.v,n:1})}return o}
+function prep(c){const n=c.length,atr=[],vma=[],vw=[];let a=0,sv=0,day=-1,pq=0,pv=0;
+ for(let i=0;i<n;i++){const x=c[i],pc=i?c[i-1].c:x.o,tr=Math.max(x.h-x.l,Math.abs(x.h-pc),Math.abs(x.l-pc));a=i<14?(a*i+tr)/(i+1):(a*13+tr)/14;atr.push(a);
+  sv+=x.v;if(i>=20)sv-=c[i-20].v;vma.push(sv/Math.min(i+1,20));const d=Math.floor(x.t/864e5);if(d!==day){day=d;pq=0;pv=0}pq+=(x.h+x.l+x.c)/3*x.v;pv+=x.v;vw.push(pv?pq/pv:x.c)}
+ const c15=agg(c,9e5).filter(x=>x.n===3),c1h=agg(c,36e5).filter(x=>x.n===12);let e=0;c1h.forEach((x,i)=>{e=i?x.c*(2/22)+e*(20/22):x.c;x.e=e});
+ const j15=[],j1=[];let p=-1,q=-1;for(let i=0;i<n;i++){const t=c[i].t+3e5;while(p+1<c15.length&&c15[p+1].t+9e5<=t)p++;while(q+1<c1h.length&&c1h[q+1].t+36e5<=t)q++;j15.push(p);j1.push(q)}
+ return{c,n,atr,vma,vw,c15,c1h,j15,j1}}
+function bias(P,i){const q=P.j1[i];if(q<2)return 0;const h=P.c1h[q],p=P.c1h[q-1],v=P.c[i].c>P.vw[i];return h.c>h.e&&h.e>p.e&&v?1:h.c<h.e&&h.e<p.e&&!v?-1:0}
+function levels(P,j,d){const o=[],a=P.c15;for(let k=j-3;k>=Math.max(3,j-96);k--){let ok=1;for(let m=1;m<=3&&ok;m++)ok=d>0?a[k].l<a[k-m].l&&a[k].l<=a[k+m].l:a[k].h>a[k-m].h&&a[k].h>=a[k+m].h;if(ok)o.push({p:d>0?a[k].l:a[k].h,t:a[k].t})}return o}
+function signal(P,i,o){const{c,atr,vma}=P,x=c[i];if(i<30||Math.abs(x.c-x.o)<1.2*atr[i])return null;const d=x.c>x.o?1:-1;
+ if(o.bias&&bias(P,i)!==d)return null;const j=P.j15[i];if(j<8)return null;const lv=levels(P,j,d);if(!lv.length)return null;
+ for(let s=i-1;s>=i-12;s--){const y=c[s];if(o.vol&&y.v<1.3*vma[s])continue;const L=lv.find(v=>v.t+9e5<=y.t&&(d>0?y.l<v.p&&y.c>v.p:y.h>v.p&&y.c<v.p));if(!L)continue;
+  let hi=-1e18,lo=1e18;for(let m=s;m<i;m++){hi=Math.max(hi,c[m].h);lo=Math.min(lo,c[m].l)}if(d>0?x.c<=hi:x.c>=lo)continue;
+  const ext=d>0?Math.min(lo,x.l):Math.max(hi,x.h),sl=ext-d*0.2*atr[i],entry=(x.o+x.c)/2,risk=Math.abs(entry-sl),rp=risk/entry*100;if(rp<0.2||rp>4)continue;
+  return{i,s,d,entry,sl,tp:entry+d*3*risk,risk,rp,L:L.p,Lt:L.t,t:x.t,body:Math.abs(x.c-x.o)/atr[i],volx:y.v/vma[s],sw:d>0?y.l:y.h}}return null}
+function sim(P,g,fd){const c=P.c,n=P.n;let fi=-1;for(let j=g.i+1;j<n;j++){const y=c[j];
+ if(fi<0){if(j>g.i+12)return{st:'expired',xi:j};const fill=g.d>0?y.l<=g.entry:y.h>=g.entry;if(fill)fi=j;else if(g.d>0?y.h>=g.tp:y.l<=g.tp)return{st:'missed',xi:j};else continue}
+ const sl=g.d>0?y.l<=g.sl:y.h>=g.sl,tp=j>fi&&(g.d>0?y.h>=g.tp:y.l<=g.tp);
+ if(sl||tp||j-fi>=288){const w=!sl&&tp,px=sl?g.sl:tp?g.tp:y.c;let cost=(0.02+(w?0.02:0.085))/g.rp,f=0;
+  if(fd)for(const[t,r]of fd)if(t>c[fi].t&&t<=y.t+3e5)f+=r*100*g.d;cost+=f/g.rp;return{st:w?'win':sl?'loss':'timeout',fi,xi:j,R:(px-g.entry)*g.d/g.risk-cost}}}
+ return{st:fi<0?'pending':'open',fi,xi:n-1}}
+function backtest(P,fd,o){const T=[];let i=30;while(i<P.n-1){const g=signal(P,i,o);if(!g){i++;continue}const r=sim(P,g,fd);if(r.R===undefined){if(r.st==='pending'||r.st==='open')break;i++;continue}T.push(r.R);i=r.xi+1}return T}
+function stats(T){let eq=0,pk=0,dd=0,w=0,gp=0,gl=0;const cur=[0];for(const r of T){eq+=r;cur.push(eq);pk=Math.max(pk,eq);dd=Math.max(dd,pk-eq);if(r>0){w++;gp+=r}else gl-=r}return{n:T.length,wr:T.length?w/T.length:0,ex:T.length?eq/T.length:0,tot:eq,pf:gl?gp/gl:gp?99:0,dd,cur}}
+const opts=()=>({bias:$('fb').checked,vol:$('fv').checked});let cur=null,busy=false;
+const errMsg=e=>e instanceof TypeError?"Couldn't reach Bybit from this browser. Turn off any VPN (Bybit blocks the US and some other regions) and try again.":e.message;
+function draw(P,g){const cv=$('ch'),dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);
+ const cs=getComputedStyle(document.documentElement),K=k=>cs.getPropertyValue(k).trim(),N=110,v=P.c.slice(-N);let hi=Math.max(...v.map(q=>q.h)),lo=Math.min(...v.map(q=>q.l));
+ if(g)for(const p of[g.sl,g.tp,g.entry]){hi=Math.max(hi,p);lo=Math.min(lo,p)}const y=p=>12+(hi-p)/(hi-lo)*(H-24),bw=(W-70)/N;x.font='11px JetBrains Mono,monospace';
+ v.forEach((q,k)=>{const X=k*bw+bw/2,u=q.c>=q.o;x.strokeStyle=x.fillStyle=u?K('--up'):K('--dn');x.beginPath();x.moveTo(X,y(q.h));x.lineTo(X,y(q.l));x.stroke();x.fillRect(X-bw*.35,Math.min(y(q.o),y(q.c)),bw*.7,Math.max(1,Math.abs(y(q.o)-y(q.c))))});
+ if(g)for(const[p,l,cl,dash]of[[g.tp,'TP',K('--up'),1],[g.entry,'Entry',K('--ac'),1],[g.sl,'SL',K('--dn'),1],[g.L,'swept level',K('--mut'),0]]){x.strokeStyle=x.fillStyle=cl;x.setLineDash(dash?[]:[2,4]);x.beginPath();x.moveTo(0,y(p));x.lineTo(W-64,y(p));x.stroke();x.setLineDash([]);x.fillText(l==='swept level'?'level':l+' '+fp(p),W-62,y(p)+4)}}
+async function analyse(sym){if(busy)return;busy=true;cur=sym;document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===sym));
+ $('st').textContent='Pulling 5m candles from Bybit...';$('tk').className='c tk';$('tk').innerHTML='<h2>'+sym+'</h2><span class="mut">Analysing...</span>';$('ex').hidden=true;
+ try{const[c,ctx]=await Promise.all([klines(sym,2),(async()=>{try{const[t,o]=await Promise.all([get(`tickers?category=linear&symbol=${sym}`),get(`open-interest?category=linear&symbol=${sym}&intervalTime=5min&limit=48`)]);const l=o.list.map(z=>+z.openInterest);return{f:+t.list[0].fundingRate*100,o1:(l[0]/l[12]-1)*100,o4:(l[0]/l[l.length-1]-1)*100}}catch(e){return null}})()]);
+  const P=prep(c),o=opts();let g=null,r=null;for(let i=P.n-1;i>=P.n-60&&!g;i--){g=signal(P,i,o)}if(g)r=sim(P,g,null);draw(P,g);$('st').textContent='Last closed 5m candle: '+tm(c[c.length-1].t)+'. Prices from Bybit linear perps.';render(sym,P,g,r,ctx)}
+ catch(e){$('tk').innerHTML='<h2>'+sym+'</h2><span class="dn">'+errMsg(e)+'</span>';$('st').textContent=''}busy=false}
+function render(sym,P,g,r,ctx){const bal=+$('bal').value||1000,b=bias(P,P.n-1),tk=$('tk'),ex=$('ex');
+ if(!g){tk.className='c tk';tk.innerHTML=`<h2>${sym}: no setup</h2><p>No sweep and reclaim with a confirmed break of structure in the last 5 hours that passes the filters. Waiting is a position.</p><div class="r"><span>1h bias now</span><b>${b>0?'long only':b<0?'short only':'none (flat)'}</b></div><div class="r"><span>Price</span><b>${fp(P.c[P.n-1].c)}</b></div>`;ex.hidden=true;return}
+ const L=g.d>0,q=bal*0.005/g.risk,live=r.st==='pending'||r.st==='open',stx={pending:'Waiting for fill. Place the limit now. It is good for about 1 hour from the signal candle.',open:'Entry already filled. Trade is live, SL and TP still apply.',expired:'Never filled in the 1 hour window. Skip it.',missed:'Price hit the target without filling. Skip it.',win:'Already played out as a win.',loss:'Already stopped out.',timeout:'Already closed.'}[r.st];
+ tk.className='c tk '+(L?'L':'S');tk.innerHTML=`<p class="big ${L?'up':'dn'}">${sym} ${L?'LONG':'SHORT'} limit</p><p class="s" style="margin:0 0 8px">${live?'Live setup':'Latest setup (not tradable now)'}: ${stx}</p>
+ <div class="r"><span>Entry (limit)</span><b>${fp(g.entry)}</b></div><div class="r"><span>Stop loss</span><b class="dn">${fp(g.sl)}</b></div><div class="r"><span>Take profit (3R)</span><b class="up">${fp(g.tp)}</b></div>
+ <div class="r"><span>Risk to entry</span><b>${g.rp.toFixed(2)}%</b></div><div class="r"><span>Size at 0.5% risk of ${bal}</span><b>${q.toFixed(q>100?0:2)} ${sym.replace('USDT','')}</b></div><div class="r"><span>Notional / leverage</span><b>${(q*g.entry).toFixed(0)} / ${(q*g.entry/bal).toFixed(1)}x</b></div><div class="r"><span>Reward to risk</span><b>1 : 3</b></div>
+ <p class="s" style="margin:8px 0 0">Round prices to Bybit's tick size when you place the order.</p>`;
+ const h=P.c1h[P.j1[g.i]],cs=[`<b>1h bias.</b> The last closed 1h candle is ${L?'above':'below'} a ${L?'rising':'falling'} 21 EMA and price is ${L?'above':'below'} the daily VWAP, so only ${L?'longs':'shorts'} are allowed.`,
+ `<b>15m liquidity.</b> There was a 15m swing ${L?'low':'high'} at ${fp(g.L)} (${tm(g.Lt)}) with stops sitting ${L?'under':'over'} it.`,
+ `<b>Sweep.</b> The 5m candle at ${tm(P.c[g.s].t)} pushed to ${fp(g.sw)}, past that level, then closed back ${L?'above':'below'} it on ${g.volx.toFixed(1)}x average volume. The stops got taken and price rejected.`,
+ `<b>Trigger.</b> The 5m candle at ${tm(g.t)} had a body of ${g.body.toFixed(1)}x ATR and closed ${L?'above the highs':'below the lows'} of the sweep leg. That is the break of structure.`,
+ `<b>Entry.</b> Limit at ${fp(g.entry)}, the middle of that candle's body. You wait for the retrace instead of chasing.`,
+ `<b>Stop.</b> ${fp(g.sl)}, past the sweep extreme plus 0.2 ATR. If price gets there the sweep idea is wrong.`,
+ `<b>Target.</b> ${fp(g.tp)}, fixed at 3x the risk, which means you only need about 1 win in 4 to break even before costs.`];
+ if(ctx){const f=ctx.f,fl=(L&&f>0.03)||(!L&&f<-0.03);cs.push(`<b>Context (live only, not in the backtest).</b> Funding is ${f.toFixed(4)}%${fl?`, crowded on your side so holding costs you`:''}. Open interest changed ${ctx.o1.toFixed(2)}% over 1h and ${ctx.o4.toFixed(2)}% over 4h${ctx.o1<-0.5?', which looks like positions got flushed':''}.`)}
+ ex.hidden=false;ex.innerHTML='<h2>Why this setup</h2><ol>'+cs.map(z=>'<li>'+z+'</li>').join('')+'</ol>'}
+function eqDraw(cu){const cv=$('eq');cv.hidden=false;const dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);const cs=getComputedStyle(document.documentElement),mn=Math.min(...cu),mx=Math.max(...cu),y=v=>6+(mx-v)/((mx-mn)||1)*(H-12);
+ x.strokeStyle=cs.getPropertyValue('--line');x.beginPath();x.moveTo(0,y(0));x.lineTo(W,y(0));x.stroke();x.strokeStyle=cs.getPropertyValue('--ac');x.lineWidth=2;x.beginPath();cu.forEach((v,i)=>{const X=i/(cu.length-1||1)*W;i?x.lineTo(X,y(v)):x.moveTo(X,y(v))});x.stroke()}
+async function runBT(sym,prog){const since=Date.now()-365*864e5,[c,fd]=await Promise.all([klines(sym,115,since,prog),funding(sym,since)]);return{sym,...stats(backtest(prep(c),fd,opts()))}}
+const sc=s=>`<div><small>${s[0]}</small><b>${s[1]}</b></div>`;
+async function bt(all){if(busy)return;if(!all&&!cur){$('bt').textContent='Pick a pair first.';return}busy=true;$('b1').disabled=$('b6').disabled=true;$('tb').innerHTML='';const list=all?PAIRS:[cur],pg={};
+ const prog=sym=>p=>{pg[sym]=p;$('bt').textContent='Downloading history... '+list.map(s=>s.replace('USDT','')+' '+Math.min(100,Math.round((pg[s]||0)/1.06))+'%').join('  ')};
+ try{const R=await Promise.all(list.map(s=>runBT(s,prog(s))));$('bt').textContent='Done. R means one unit of risk, so +1R is a 0.5% gain. Returns below are not compounded.';
+  if(!all){const s=R[0];$('tb').innerHTML=`<div class="sg">${[['Trades',s.n],['Win rate',(s.wr*100).toFixed(1)+'%'],['Expectancy',s.ex.toFixed(2)+'R'],['Total',s.tot.toFixed(1)+'R'],['Profit factor',s.pf.toFixed(2)],['Max drawdown',s.dd.toFixed(1)+'R']].map(sc).join('')}</div>`;eqDraw(s.cur)}
+  else{$('eq').hidden=true;$('tb').innerHTML='<table><tr><th>Pair</th><th>Trades</th><th>Win%</th><th>Exp R</th><th>Total R</th><th>PF</th><th>DD R</th></tr>'+R.map(s=>`<tr><td>${s.sym.replace('USDT','')}</td><td>${s.n}</td><td>${(s.wr*100).toFixed(0)}</td><td class="${s.ex>0?'up':'dn'}">${s.ex.toFixed(2)}</td><td>${s.tot.toFixed(1)}</td><td>${s.pf.toFixed(2)}</td><td>${s.dd.toFixed(1)}</td></tr>`).join('')+'</table>'}
+ }catch(e){$('bt').textContent=errMsg(e)}$('b1').disabled=$('b6').disabled=false;busy=false}
+$('tabs').innerHTML=PAIRS.map(s=>`<button class="tab" data-s="${s}" aria-pressed="false">${s.replace('USDT','')}/USDT</button>`).join('');
+$('tabs').onclick=e=>{const b=e.target.closest('.tab');b&&analyse(b.dataset.s)};$('b1').onclick=()=>bt(0);$('b6').onclick=()=>bt(1);
+try{const v=localStorage.getItem('bal');if(v)$('bal').value=v}catch(e){}$('bal').onchange=()=>{try{localStorage.setItem('bal',$('bal').value)}catch(e){}cur&&!busy&&analyse(cur)};
+</script></body></html>
