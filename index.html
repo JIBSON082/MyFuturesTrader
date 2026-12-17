@@ -52,7 +52,8 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}td,th{pa
 <script>
 const PAIRS=['NEARUSDT','SUIUSDT','AVAXUSDT','SOLUSDT','LINKUSDT','AAVEUSDT'],$=id=>document.getElementById(id),API='https://api.bybit.com/v5/market/';
 const fp=p=>p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5),tm=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
-async function get(p){for(let k=0;;k++){try{const r=await fetch(API+p),j=await r.json();if(j.retCode!==0)throw new Error(j.retMsg);return j.result}catch(e){if(k>=2)throw e;await new Promise(r=>setTimeout(r,600*(k+1)))}}}
+let viaProxy=false;const px=p=>'/api/bybit?p='+encodeURIComponent(p);
+async function get(p){for(let k=0;;k++){try{let r;try{r=await fetch(viaProxy?px(p):API+p)}catch(e){if(viaProxy)throw e;viaProxy=true;r=await fetch(px(p))}const j=await r.json();if(j.retCode!==0)throw new Error(j.retMsg);return j.result}catch(e){if(k>=2)throw e;await new Promise(r=>setTimeout(r,600*(k+1)))}}}
 async function klines(sym,pages,since,cb){let end=Date.now(),o=[];for(let p=0;p<pages;p++){const l=(await get(`kline?category=linear&symbol=${sym}&interval=5&limit=1000&end=${end}`)).list;if(!l.length)break;for(const k of l)o.push({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]});end=+l[l.length-1][0]-1;cb&&cb(p+1);if(since&&end<since)break}
  o.sort((a,b)=>a.t-b.t);o=o.filter((x,i)=>!i||x.t!==o[i-1].t);if(o.length&&o[o.length-1].t+3e5>Date.now())o.pop();return o}
 async function funding(sym,since){let end=Date.now(),o=[];for(let i=0;i<14;i++){const l=(await get(`funding/history?category=linear&symbol=${sym}&limit=200&endTime=${end}`)).list;if(!l.length)break;for(const f of l)o.push([+f.fundingRateTimestamp,+f.fundingRate]);end=+l[l.length-1].fundingRateTimestamp-1;if(end<since)break}return o.sort((a,b)=>a[0]-b[0])}
@@ -80,7 +81,7 @@ function sim(P,g,fd){const c=P.c,n=P.n;let fi=-1;for(let j=g.i+1;j<n;j++){const 
 function backtest(P,fd,o){const T=[];let i=30;while(i<P.n-1){const g=signal(P,i,o);if(!g){i++;continue}const r=sim(P,g,fd);if(r.R===undefined){if(r.st==='pending'||r.st==='open')break;i++;continue}T.push(r.R);i=r.xi+1}return T}
 function stats(T){let eq=0,pk=0,dd=0,w=0,gp=0,gl=0;const cur=[0];for(const r of T){eq+=r;cur.push(eq);pk=Math.max(pk,eq);dd=Math.max(dd,pk-eq);if(r>0){w++;gp+=r}else gl-=r}return{n:T.length,wr:T.length?w/T.length:0,ex:T.length?eq/T.length:0,tot:eq,pf:gl?gp/gl:gp?99:0,dd,cur}}
 const opts=()=>({bias:$('fb').checked,vol:$('fv').checked});let cur=null,busy=false;
-const errMsg=e=>e instanceof TypeError?"Couldn't reach Bybit from this browser. Turn off any VPN (Bybit blocks the US and some other regions) and try again.":e.message;
+const errMsg=e=>e instanceof TypeError?"Couldn't reach Bybit or the /api/bybit proxy. Check your connection, and make sure the api folder was deployed.":e instanceof SyntaxError?"Got a non-JSON reply. Either api/bybit.js wasn't deployed, or Bybit blocked the server's region. Change regions in vercel.json (try arn1 or dub1) and redeploy.":e.message;
 function draw(P,g){const cv=$('ch'),dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);
  const cs=getComputedStyle(document.documentElement),K=k=>cs.getPropertyValue(k).trim(),N=110,v=P.c.slice(-N);let hi=Math.max(...v.map(q=>q.h)),lo=Math.min(...v.map(q=>q.l));
  if(g)for(const p of[g.sl,g.tp,g.entry]){hi=Math.max(hi,p);lo=Math.min(lo,p)}const y=p=>12+(hi-p)/(hi-lo)*(H-24),bw=(W-70)/N;x.font='11px JetBrains Mono,monospace';
