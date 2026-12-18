@@ -1,4 +1,0 @@
-{
-  "regions": ["fra1"],
-  "functions": { "api/bybit.js": { "maxDuration": 10 } }
-}
