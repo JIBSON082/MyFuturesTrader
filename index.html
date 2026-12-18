@@ -77,6 +77,7 @@ function plan(S,L,SL){const price=L[L.length-1].c,d=S.trend;if(!d)return{m:'No c
  let ex=d>0?1e18:-1e18;for(let k=tp;k<L.length;k++)ex=d>0?Math.min(ex,L[k].l):Math.max(ex,L[k].h);
  const bf=(z.hi-z.lo)*0.1,entry=d>0?e.z.hi:e.z.lo,sl=d>0?Math.min(z.lo,ex)-bf:Math.max(z.hi,ex)+bf;
  if(d>0?entry<=sl:entry>=sl){P.m='Lower timeframe shifted, but the entry sits on the wrong side of the stop. Skip.';return P}
+ const av=L.slice(-50).reduce((u,q)=>u+q.h-q.l,0)/50;if(Math.abs(entry-sl)<0.5*av){P.m='Lower timeframe shifted, but the stop would be tighter than normal candle noise ('+fp(Math.abs(entry-sl))+' against an average candle of '+fp(av)+'). Skip.';return P}
  P.entry=entry;P.sl=sl;if(!tg){P.m='Lower timeframe shifted, but there is no untouched liquidity ahead to use as a target.';return P}
  P.tgp=tg.p;P.rr=Math.abs(tg.p-entry)/Math.abs(entry-sl);const hit=L.slice(e.j+1).some(q=>d>0?q.l<=entry:q.h>=entry);
  P.m=hit?"Entry was already revisited, so this one is live or played out. Don't chase it.":P.rr<2?'Lower timeframe confirmed, but reward to risk is under 2. Skip.':'Lower timeframe confirmed. Place the limit at the entry and wait for the retrace.';return P}
@@ -99,7 +100,7 @@ function grade(c,ev,rr,mb){let w=0,l=0,bw=0,bl=0;for(const[j,d,e,s]of ev){const 
   for(let t=0;t<5;t++){const q=30+Math.floor(Math.random()*(c.length-30-mb)),dd=Math.random()<0.5?1:-1,en=c[q].c,r2=simT(c,q,dd,en,en-dd*risk,rr,mb);if(r2===1)bw++;else if(r2===0)bl++}}
  const n=w+l,nb=bw+bl,p=w/(n||1),pb=bw/(nb||1),se=Math.sqrt(pb*(1-pb)*(1/(n||1)+1/(nb||1)));return{n:ev.length,p,pb,z:(p-pb)/(se||1)}}
 async function runTest(){if(!cur){$('tr').textContent='Pick an index first.';return}if(busy)return;busy=true;$('te').disabled=true;
- try{const g=+$('hf').value;let c=[],end='latest';for(let p=0;p<6;p++){$('tr').textContent='Pulling history... '+c.length+' candles';const k=await cd(cur,g,5000,end);if(!k.length)break;c=k.concat(c);end=k[0].t/1000-1;if(k.length<5000)break}
+ try{const g=+$('hf').value;let c=[],end='latest';for(let p=0;p<16;p++){$('tr').textContent='Pulling history... '+c.length+' candles';let k;try{k=await cd(cur,g,5000,end)}catch(e){if(!c.length)throw e;break}if(!k.length)break;c=k.concat(c);end=k[0].t/1000-1}
   const S=struct(c,3),e1=[],e2=[];for(const v of S.lv)if(v.st==='taken'){const q=c[v.j],d=v.t==='H'?-1:1,s=v.t==='H'?q.h:q.l;if(Math.abs(q.c-s)>0)e1.push([v.j,d,q.c,s])}
   for(const z of S.zn)if(z.vj){const q=c[z.vj],s=z.d>0?z.lo:z.hi;if(z.d>0?q.c>s:q.c<s)e2.push([z.vj,z.d,q.c,s])}
   const row=(n,g)=>`<tr><td>${n}</td><td>${g.n}</td><td>${(g.p*100).toFixed(0)}%</td><td>${(g.pb*100).toFixed(0)}%</td><td class="${Math.abs(g.z)>=2?(g.z>0?'up':'dn'):''}">${g.z.toFixed(1)}</td></tr>`;
