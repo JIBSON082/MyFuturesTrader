@@ -80,7 +80,7 @@ function plan(S,L,SL){const price=L[L.length-1].c,d=S.trend;if(!d)return{m:'No c
  const av=L.slice(-50).reduce((u,q)=>u+q.h-q.l,0)/50;if(Math.abs(entry-sl)<0.5*av){P.m='Lower timeframe shifted, but the stop would be tighter than normal candle noise ('+fp(Math.abs(entry-sl))+' against an average candle of '+fp(av)+'). Skip.';return P}
  P.entry=entry;P.sl=sl;if(!tg){P.m='Lower timeframe shifted, but there is no untouched liquidity ahead to use as a target.';return P}
  P.tgp=tg.p;P.rr=Math.abs(tg.p-entry)/Math.abs(entry-sl);const hit=L.slice(e.j+1).some(q=>d>0?q.l<=entry:q.h>=entry);
- P.m=hit?"Entry was already revisited, so this one is live or played out. Don't chase it.":P.rr<2?'Lower timeframe confirmed, but reward to risk is under 2. Skip.':'Lower timeframe confirmed. Place the limit at the entry and wait for the retrace.';return P}
+ P.m=hit?"Entry was already revisited, so this one is live or played out. Don't chase it.":P.rr<2?'Lower timeframe confirmed, but reward to risk is under 2. Skip.':P.rr>10?'Reward to risk of '+P.rr.toFixed(0)+" means the stop is tighter than this market realistically allows once spread is counted. Skip.":'Lower timeframe confirmed. Place the limit at the entry and wait for the retrace.';return P}
 function showPlan(P){const el=$('pl');if(!P.z){el.className='c tk';el.innerHTML='<h2>Plan</h2><p>'+P.m+'</p>';return}
  const R=[['Bias',P.d>0?'Long':'Short'],['Higher TF origin zone',fp(P.z.lo)+' to '+fp(P.z.hi)],['Target (nearest untouched liquidity)',P.tg?fp(P.tg.p):'none in view']];
  if(P.entry&&P.tgp)R.push(['Entry (limit)',fp(P.entry)],['Stop',fp(P.sl)],['Take profit',fp(P.tgp)],['Reward to risk','1 : '+P.rr.toFixed(1)]);
